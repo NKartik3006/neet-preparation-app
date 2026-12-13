@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUBJECTS, CHAPTERS, Subject, Chapter } from './chaptersData';
 import { getAllQuestions, Question } from './questionsData';
+import { buildMockPaper } from './mockPaper';
 
 export type { Subject, Chapter, Question };
 
@@ -94,28 +95,31 @@ export const db = {
     async getSessionUser(): Promise<UserProfile | null> {
       if (isSupabaseEnabled()) {
         try {
-          const { data: { user } } = await supabase!.auth.getUser();
-          if (user) {
-            // Get profile from users table
-            const { data, error } = await supabase!
-              .from('users')
-              .select('*')
-              .eq('id', user.id)
-              .single();
-            
-            if (data && !error) {
-              return data as UserProfile;
+          const { data: { session } } = await supabase!.auth.getSession();
+          if (session) {
+            const { data: { user } } = await supabase!.auth.getUser();
+            if (user) {
+              // Get profile from users table
+              const { data, error } = await supabase!
+                .from('users')
+                .select('*')
+                .eq('id', user.id)
+                .single();
+              
+              if (data && !error) {
+                return data as UserProfile;
+              }
+              // Return auth credentials if profile fetch fails
+              return {
+                id: user.id,
+                name: user.user_metadata?.name || 'Aspirant',
+                email: user.email || '',
+                target_year: user.user_metadata?.target_year || 2026,
+                daily_goal: user.user_metadata?.daily_goal || 50,
+                streak: 0,
+                created_at: user.created_at
+              };
             }
-            // Return auth credentials if profile fetch fails
-            return {
-              id: user.id,
-              name: user.user_metadata?.name || 'Aspirant',
-              email: user.email || '',
-              target_year: user.user_metadata?.target_year || 2026,
-              daily_goal: user.user_metadata?.daily_goal || 50,
-              streak: 0,
-              created_at: user.created_at
-            };
           }
         } catch (e) {
           console.warn('Supabase auth failed, falling back to mock auth:', e);
@@ -366,6 +370,30 @@ export const db = {
     }
 
     return getAllQuestions();
+  },
+
+  async getMockQuestions(): Promise<Question[]> {
+    if (typeof window !== 'undefined') {
+      const res = await fetch('/api/mock-questions', { cache: 'no-store' });
+      if (!res.ok) {
+        let errMessage = 'Failed to compile mock test questions.';
+        try {
+          const payload = await res.json();
+          if (payload?.error) errMessage = payload.error;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new Error(errMessage);
+      }
+      const questions = (await res.json()) as Question[];
+      if (!Array.isArray(questions) || questions.length !== 180) {
+        throw new Error('Unexpected mock test question count received from server.');
+      }
+      return questions;
+    }
+
+    const allQuestions = await getAllQuestions();
+    return buildMockPaper(allQuestions, CHAPTERS);
   },
 
   // Attempts Logging

@@ -23,15 +23,18 @@ import { useQuizStore } from '@/store/quizStore';
 export default function ClientShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, fetchUser, signOut } = useUserStore();
-  const { isQuizActive } = useQuizStore();
+  const user = useUserStore((state) => state.user);
+  const loading = useUserStore((state) => state.loading);
+  const initialized = useUserStore((state) => state.initialized);
+  const fetchUser = useUserStore((state) => state.fetchUser);
+  const signOut = useUserStore((state) => state.signOut);
+  const isQuizActive = useQuizStore((state) => state.isQuizActive);
   
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Initialize Theme and User
+  // Initialize Theme once on mount
   useEffect(() => {
-    // Theme
     const savedTheme = localStorage.getItem('neet_theme') as 'light' | 'dark';
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const initialTheme = savedTheme || (prefersDark ? 'dark' : 'light');
@@ -41,14 +44,19 @@ export default function ClientShell({ children }: { children: React.ReactNode })
     } else {
       document.documentElement.classList.remove('dark');
     }
+  }, []);
 
-    // User
-    fetchUser().then((userData) => {
-      if (!userData && pathname !== '/auth') {
-        router.push('/auth');
-      }
-    });
-  }, [fetchUser, pathname, router]);
+  // Hydrate initial user session once on application startup
+  useEffect(() => {
+    fetchUser();
+  }, [fetchUser]);
+
+  // Redirect unauthenticated users away from protected routes
+  useEffect(() => {
+    if (initialized && !loading && !user && pathname !== '/auth') {
+      router.push('/auth');
+    }
+  }, [initialized, loading, user, pathname, router]);
 
   const toggleTheme = () => {
     const nextTheme = theme === 'light' ? 'dark' : 'light';
@@ -66,7 +74,7 @@ export default function ClientShell({ children }: { children: React.ReactNode })
     router.push('/auth');
   };
 
-  if (loading && pathname !== '/auth') {
+  if ((!initialized || (!user && !loading)) && pathname !== '/auth') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground">
         <GraduationCap className="w-12 h-12 text-primary animate-pulse mb-4" />

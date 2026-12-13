@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { db, MockTestResult, Chapter, Question } from '@/lib/db';
+import { db, MockTestResult } from '@/lib/db';
 import { useUserStore } from '@/store/userStore';
 import { useQuizStore } from '@/store/quizStore';
 import { 
@@ -52,80 +52,7 @@ export default function MockTestLanding() {
     setPreparingTest(true);
     setErrorMsg(null);
     try {
-      const [chapters, allQuestions] = await Promise.all([
-        db.getChapters(),
-        db.getAllQuestions()
-      ]);
-
-      if (!allQuestions || allQuestions.length === 0) {
-        throw new Error('No questions found in the database. Please verify that your seed data is populated.');
-      }
-      
-      // Filter questions locally by subject
-      const phyQs: Question[] = [];
-      const cheQs: Question[] = [];
-      const bioQs: Question[] = [];
-
-      const chaptersMap = new Map(chapters.map(c => [c.id, c]));
-
-      for (const q of allQuestions) {
-        const ch = chaptersMap.get(q.chapter_id);
-        if (ch) {
-          if (ch.subject_id === 1) phyQs.push(q);
-          else if (ch.subject_id === 2) cheQs.push(q);
-          else if (ch.subject_id === 3) bioQs.push(q);
-        }
-      }
-
-      // Fisher-Yates Shuffle
-      const shuffle = <T,>(array: T[]): T[] => {
-        const arr = [...array];
-        for (let i = arr.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [arr[i], arr[j]] = [arr[j], arr[i]];
-        }
-        return arr;
-      };
-
-      const selectMockQuestions = (pool: Question[], easyCount: number, mediumCount: number, hardCount: number): Question[] => {
-        const easy = shuffle(pool.filter(q => q.difficulty === 'Easy'));
-        const medium = shuffle(pool.filter(q => q.difficulty === 'Medium'));
-        const hard = shuffle(pool.filter(q => q.difficulty === 'Hard'));
-
-        const selected: Question[] = [];
-        const totalNeeded = easyCount + mediumCount + hardCount;
-
-        const selectedEasy = easy.slice(0, easyCount);
-        const selectedMedium = medium.slice(0, mediumCount);
-        const selectedHard = hard.slice(0, hardCount);
-
-        selected.push(...selectedEasy, ...selectedMedium, ...selectedHard);
-
-        // Fallback: If we don't have enough from specific difficulties, fill from the rest of the pool
-        if (selected.length < totalNeeded) {
-          const selectedIds = new Set(selected.map(q => q.id));
-          const remaining = shuffle(pool.filter(q => !selectedIds.has(q.id)));
-          const extraNeeded = totalNeeded - selected.length;
-          selected.push(...remaining.slice(0, extraNeeded));
-        }
-
-        return shuffle(selected);
-      };
-
-      // Collect NEET layout questions: 45 Physics, 45 Chemistry, 90 Biology
-      // Distribution per subject: 30% Easy, 50% Medium, 20% Hard
-      // Physics (45 Qs): 14 Easy, 22 Medium, 9 Hard
-      // Chemistry (45 Qs): 14 Easy, 22 Medium, 9 Hard
-      // Biology (90 Qs): 27 Easy, 45 Medium, 18 Hard
-      const selectedPhysics = selectMockQuestions(phyQs, 14, 22, 9);
-      const selectedChemistry = selectMockQuestions(cheQs, 14, 22, 9);
-      const selectedBiology = selectMockQuestions(bioQs, 27, 45, 18);
-
-      const mockQuestions = [
-        ...selectedPhysics,
-        ...selectedChemistry,
-        ...selectedBiology
-      ];
+      const mockQuestions = await db.getMockQuestions();
 
       // Start quiz
       startMockQuiz(mockQuestions);
